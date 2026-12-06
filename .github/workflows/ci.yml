@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Compile
+        run: python -m compileall -q arabic.py
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          cd "$work"
+          touch "أغنية.mp3" "قصيدة.mp3" "قصيده.mp3" "song.mp3" "notes.txt"
+
+          # --list prints only names, counters go to stderr
+          names="$(python3 "$GITHUB_WORKSPACE/arabic.py" -l -q .)"
+          [ "$(printf '%s\n' "$names" | wc -l)" -eq 3 ]
+          printf '%s\n' "$names" | grep -qx "أغنية.mp3"
+
+          # --dry-run and the real run must agree, and dry-run must change nothing
+          python3 "$GITHUB_WORKSPACE/arabic.py" -n -q . > plan.txt
+          [ -f "أغنية.mp3" ]
+          python3 "$GITHUB_WORKSPACE/arabic.py" -q . > done.txt
+          [ "$(cat plan.txt)" = "$(cat done.txt)" ]
+
+          # collisions get a suffix, nothing is lost
+          [ -f aghnyh.mp3 ]
+          [ -f qsydh.mp3 ]
+          [ -f qsydh_2.mp3 ]
+          [ -f song.mp3 ]
+          [ -f notes.txt ]
+          [ "$(ls -1 *.mp3 | wc -l)" -eq 4 ]
+
+      - name: Bad folder exits 1
+        run: |
+          python3 arabic.py /definitely/not/here && exit 1 || [ $? -eq 1 ]

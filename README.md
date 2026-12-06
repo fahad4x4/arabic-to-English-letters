@@ -17,7 +17,9 @@
 
 `arabic.py` is a small Python 3 script that goes through a folder and renames every `.mp3` file whose name contains Arabic characters, replacing each Arabic letter with its Latin-letter equivalent. It is handy for music players, car stereos, and devices that cannot display Arabic file names.
 
-> **Warning:** the script renames files **in place**. Back up your folder before running it.
+> **Warning:** the script renames files **in place**. Back up your folder before running it — the undo journal arrives in the next version.
+
+Planning and executing are separate: `--list` and `--dry-run` only read the folder, so what they print is exactly what a real run would do.
 
 ### Features
 
@@ -29,7 +31,10 @@
 - Never overwrites an existing file: if the new name is taken, `_2`, `_3`, … is appended.
 - Skips files whose name would not change, and prints each rename plus a final count.
 - Accepts an optional folder path; by default it works in the folder where `arabic.py` is located.
+- `--list` (`-l`) prints only the names that need conversion, one per line, ready to pipe.
 - Dry-run mode (`--dry-run` / `-n`) shows the planned renames without changing any file.
+- Counters go to stderr, so `arabic.py -l | xargs ...` stays clean.
+- Clear exit codes: `0` success, `1` bad folder, `2` finished but a file could not be renamed.
 
 ### Requirements
 
@@ -59,6 +64,23 @@ python3 arabic.py -n /path/to/folder
 python3 arabic.py --help
 ```
 
+| Option | Meaning |
+| --- | --- |
+| `directory` | Folder to process (default: the folder containing `arabic.py`) |
+| `-l`, `--list` | List the files that need conversion; change nothing |
+| `-n`, `--dry-run` | Show `old -> new` for every file; change nothing |
+| `-q`, `--quiet` | Hide the summary lines |
+| `-V`, `--version` | Print the version |
+| `-h`, `--help` | Show help |
+
+### Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Done, or nothing to do |
+| `1` | The folder does not exist or is not a folder |
+| `2` | Finished, but at least one file could not be renamed |
+
 Example output:
 
 ```text
@@ -70,7 +92,16 @@ Script by Fahad ALGhathbar
 
 If `01 alfathh.mp3` already existed, the new file would be named `01 alfathh_2.mp3`.
 
-With `--dry-run`, the same list is printed but no file is renamed, and the last line reads `Dry run: nothing was renamed. (2 files would be renamed)`.
+With `--dry-run`, the same list is printed but no file is renamed, and the last line reads `Dry run: nothing was renamed.`
+
+`--list` prints only the names, one per line, with the counters on stderr:
+
+```text
+$ python3 arabic.py -l ~/Music
+To convert: 2 · already Latin: 14 · other files: 1
+01 الفاتحة.mp3
+02 البَقَرَة.mp3
+```
 
 ### Project structure
 
@@ -103,7 +134,9 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 
 `arabic.py` سكربت صغير بلغة Python 3 يمرّ على ملفات مجلد معيّن، ويعيد تسمية كل ملف `.mp3` يحتوي اسمه على حروف عربية، بحيث يُستبدل كل حرف عربي بما يقابله من الحروف اللاتينية (الإنجليزية). وهو مفيد لمشغلات الصوت وأنظمة السيارات والأجهزة التي لا تعرض أسماء الملفات العربية.
 
-> **تنبيه:** يعيد السكربت تسمية الملفات **في مكانها مباشرة**، لذا احتفظ بنسخة احتياطية من المجلد قبل التشغيل.
+> **تنبيه:** يعيد السكربت تسمية الملفات **في مكانها مباشرة**، لذا احتفظ بنسخة احتياطية من المجلد قبل التشغيل — سجل التراجع يأتي في الإصدار القادم.
+
+التخطيط والتنفيذ منفصلان: `--list` و`--dry-run` يقرآن المجلد فقط، فما تطبعه هو بالضبط ما سيفعله التشغيل الحقيقي.
 
 ### المزايا
 
@@ -115,7 +148,10 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 - عدم الكتابة فوق أي ملف موجود: إذا كان الاسم الجديد مستخدمًا تُضاف اللاحقة `_2` أو `_3` وهكذا.
 - تجاهل الملفات التي لن يتغير اسمها، مع طباعة كل عملية إعادة تسمية وعدد الملفات في النهاية.
 - يقبل مسار مجلد اختياريًا، وإذا لم يُحدَّد يعمل على المجلد الموجود فيه `arabic.py`.
+- `--list` (`-l`) يطبع أسماء الملفات التي تحتاج تحويلًا فقط، اسمًا في كل سطر، جاهزة للأنابيب.
 - وضع التجربة (`--dry-run` أو `-n`) يعرض الأسماء الجديدة المقترحة دون تغيير أي ملف.
+- العدّادات تذهب إلى stderr، فيبقى `arabic.py -l | xargs ...` نظيفًا.
+- رموز خروج واضحة: `0` نجاح، `1` مجلد غير صالح، `2` انتهى لكن ملفًا لم يُعَد تسميته.
 
 ### المتطلبات
 
@@ -145,6 +181,23 @@ python3 arabic.py -n /path/to/folder
 python3 arabic.py --help
 ```
 
+| الخيار | المعنى |
+| --- | --- |
+| `directory` | المجلد المراد معالجته (الافتراضي: مجلد `arabic.py`) |
+| `-l`، `--list` | عرض الملفات التي تحتاج تحويلًا فقط دون أي تغيير |
+| `-n`، `--dry-run` | عرض الخطة (`القديم -> الجديد`) دون تغيير أي ملف |
+| `-q`، `--quiet` | إخفاء أسطر الملخص |
+| `-V`، `--version` | طباعة الإصدار |
+| `-h`، `--help` | عرض المساعدة |
+
+### رموز الخروج
+
+| الرمز | المعنى |
+| --- | --- |
+| `0` | تمّ، أو لا يوجد ما يُحوَّل |
+| `1` | المجلد غير موجود أو ليس مجلدًا |
+| `2` | انتهى، لكن ملفًا واحدًا على الأقل تعذّرت إعادة تسميته |
+
 مثال على المخرجات:
 
 ```text
@@ -156,7 +209,16 @@ Script by Fahad ALGhathbar
 
 ولو كان الملف `01 alfathh.mp3` موجودًا مسبقًا، فسيُسمّى الملف الجديد `01 alfathh_2.mp3`.
 
-ومع الخيار `--dry-run` تُطبع القائمة نفسها دون إعادة تسمية أي ملف، ويكون السطر الأخير: `Dry run: nothing was renamed. (2 files would be renamed)`.
+ومع الخيار `--dry-run` تُطبع القائمة نفسها دون إعادة تسمية أي ملف، ويكون السطر الأخير: `Dry run: nothing was renamed.`
+
+أما `--list` فيطبع الأسماء فقط، اسمًا في كل سطر، والعدّادات في stderr:
+
+```text
+$ python3 arabic.py -l ~/Music
+To convert: 2 · already Latin: 14 · other files: 1
+01 الفاتحة.mp3
+02 البَقَرَة.mp3
+```
 
 ### هيكل المشروع
 

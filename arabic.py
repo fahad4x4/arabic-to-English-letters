@@ -1,16 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Rename .mp3 files with Arabic names to the same names written in English letters.
-تحويل أسماء ملفات mp3 العربية إلى أسماء بحروف إنجليزية.
+arabic-to-English-letters — rename files whose names are in Arabic letters.
 
-Script by Fahad ALGhathbar
+تحويل أسماء الملفات العربية إلى أسماء بحروف إنجليزية.
+
+The work is split in two steps: *planning* reads the folder and decides the new
+names without touching anything, and *executing* applies that plan. --list and
+--dry-run only ever run the planner, so what you see is exactly what a real run
+would do.
+
+Author: Fahad ALGhathbar (فهد الغثبر) — MIT Licence
+Repository: https://github.com/fahad4x4/arabic-to-English-letters
 """
+
+from __future__ import annotations
+
 import argparse
 import os
 import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
 
-# قائمة الحروف العربية والحروف المقابلة لها بالأبجدية الإنجليزية
+__version__ = "1.0.0-dev"
+
+# Files handled in this version. Anything else is listed and left alone.
+TARGET_EXT = ".mp3"
+
+# Arabic letter -> Latin letters.
 ARABIC_TO_ENGLISH = {
     'ا': 'a', 'أ': 'a', 'إ': 'a', 'آ': 'a', 'ء': 'a', 'ئ': 'e', 'ؤ': 'o', 'ى': 'a',
     'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'j',
@@ -20,77 +38,217 @@ ARABIC_TO_ENGLISH = {
     'ع': 'aa', 'غ': 'gh', 'ف': 'f', 'ق': 'q',
     'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n',
     'ه': 'h', 'ة': 'h', 'و': 'w', 'ي': 'y',
-    # أرقام عربية هندية
+    # Arabic-Indic digits
     '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
     '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
 }
 
-# التشكيل والتطويل تُحذف
+# Diacritics (harakat) and tatweel are dropped.
 DIACRITICS = re.compile(r'[\u064B-\u0652\u0670\u0640]')
 
 
-def replace_arabic_with_english(text):
-    """تعويض الحروف العربية بالحروف المقابلة لها بالأبجدية الإنجليزية."""
+# --------------------------------------------------------------------------- #
+# transliteration
+# --------------------------------------------------------------------------- #
+def replace_arabic_with_english(text: str) -> str:
+    """Return ``text`` with every Arabic letter replaced by its Latin match."""
     text = DIACRITICS.sub('', text)
     return ''.join(ARABIC_TO_ENGLISH.get(ch, ch) for ch in text)
 
 
-def unique_path(path, reserved=()):
-    """إذا الاسم موجود (أو محجوز في التجربة)، أضف رقم بدل ما نكتب فوق ملف ثاني."""
-    def taken(p):
-        return os.path.exists(p) or p in reserved
-    if not taken(path):
-        return path
-    base, ext = os.path.splitext(path)
+def needs_conversion(stem: str) -> bool:
+    """True when the name would actually change."""
+    converted = replace_arabic_with_english(stem).strip()
+    return bool(converted) and converted != stem
+
+
+# --------------------------------------------------------------------------- #
+# planning
+# --------------------------------------------------------------------------- #
+@dataclass(frozen=True)
+class Rename:
+    """One planned rename, kept as names (not paths) so it is easy to print."""
+
+    old: str
+    new: str
+    collided: bool = False
+
+
+@dataclass
+class Plan:
+    """Everything the planner found, with no side effect at all."""
+
+    directory: Path
+    renames: list[Rename] = field(default_factory=list)
+    unchanged: list[str] = field(default_factory=list)   # already Latin
+    others: list[str] = field(default_factory=list)      # not a target extension
+
+    @property
+    def empty(self) -> bool:
+        return not self.renames
+
+
+def _unique_name(candidate: str, taken: set[str]) -> str:
+    """Add ``_2``, ``_3``… until the name is free, so nothing is overwritten."""
+    if candidate not in taken:
+        return candidate
+    stem, ext = os.path.splitext(candidate)
     n = 2
-    while taken(f"{base}_{n}{ext}"):
+    while f"{stem}_{n}{ext}" in taken:
         n += 1
-    return f"{base}_{n}{ext}"
+    return f"{stem}_{n}{ext}"
 
 
-def rename_files_in_directory(directory, dry_run=False):
-    """تحديث اسم جميع ملفات mp3 داخل المجلد. ترجع عدد الملفات المعدلة.
+def plan(directory: Path) -> Plan:
+    """Read ``directory`` and decide every rename without changing anything."""
+    result = Plan(directory=directory)
+    files = sorted(p for p in directory.iterdir() if p.is_file())
+    taken = {p.name for p in files}
 
-    مع dry_run=True تُطبع الأسماء الجديدة فقط بدون أي تغيير على الملفات.
-    """
-    renamed = 0
-    planned = set()  # أسماء محجوزة، عشان التجربة تطابق التشغيل الفعلي
-    for file_name in sorted(os.listdir(directory)):
-        file_path = os.path.join(directory, file_name)
-        stem, ext = os.path.splitext(file_name)
-        if not os.path.isfile(file_path) or ext.lower() != '.mp3':
+    for path in files:
+        stem, ext = os.path.splitext(path.name)
+        if ext.lower() != TARGET_EXT:
+            result.others.append(path.name)
             continue
-        # نحافظ على الأرقام والحروف الإنجليزية والامتداد كما هي
+        if not needs_conversion(stem):
+            result.unchanged.append(path.name)
+            continue
+
         new_stem = replace_arabic_with_english(stem).strip()
-        if not new_stem or new_stem == stem:
+        wanted = new_stem + ext.lower()
+
+        # The file's own name is freed by the rename, so it must not count as taken.
+        taken.discard(path.name)
+        new_name = _unique_name(wanted, taken)
+        taken.add(new_name)
+
+        result.renames.append(Rename(old=path.name, new=new_name, collided=new_name != wanted))
+
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# rendering
+# --------------------------------------------------------------------------- #
+def render_list(plan_result: Plan) -> None:
+    """Print only the names that need conversion, one per line, to stdout."""
+    for rename in plan_result.renames:
+        print(rename.old)
+
+
+def render_dry_run(plan_result: Plan) -> None:
+    """Print the planned mapping to stdout."""
+    if not plan_result.renames:
+        return
+    width = max(len(r.old) for r in plan_result.renames)
+    for rename in plan_result.renames:
+        note = "   (name already taken, suffix added)" if rename.collided else ""
+        print(f"{rename.old.ljust(width)}  ->  {rename.new}{note}")
+
+
+def report_summary(plan_result: Plan, quiet: bool) -> None:
+    """Counters go to stderr so stdout stays pipe-friendly."""
+    sys.stdout.flush()          # keep stdout lines above the stderr counters
+    if quiet:
+        return
+    total = len(plan_result.renames)
+    print(
+        f"To convert: {total} · already Latin: {len(plan_result.unchanged)}"
+        f" · other files: {len(plan_result.others)}",
+        file=sys.stderr,
+    )
+
+
+# --------------------------------------------------------------------------- #
+# executing
+# --------------------------------------------------------------------------- #
+def execute(plan_result: Plan, quiet: bool) -> int:
+    """Apply the plan. Returns the number of files that could not be renamed."""
+    failures = 0
+    for rename in plan_result.renames:
+        source = plan_result.directory / rename.old
+        target = plan_result.directory / rename.new
+        # Re-check right before touching the filesystem: never overwrite.
+        if target.exists():
+            print(f"skip: {rename.old} (target appeared meanwhile: {rename.new})", file=sys.stderr)
+            failures += 1
             continue
-        new_path = unique_path(os.path.join(directory, new_stem + ext.lower()), planned)
-        planned.add(new_path)
-        if not dry_run:
-            os.rename(file_path, new_path)
-        print(f"{file_name}  ->  {os.path.basename(new_path)}")
-        renamed += 1
-    return renamed
+        try:
+            source.rename(target)
+        except OSError as error:
+            print(f"failed: {rename.old}: {error.strerror or error}", file=sys.stderr)
+            failures += 1
+            continue
+        print(f"{rename.old}  ->  {rename.new}")
+    return failures
 
 
-def parse_args(argv=None):
+# --------------------------------------------------------------------------- #
+# command line
+# --------------------------------------------------------------------------- #
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Rename .mp3 files with Arabic names to English (Latin) letters.")
+        prog="arabic.py",
+        description="Rename Arabic-named files to Latin letters, without overwriting anything.",
+        epilog="Script by Fahad ALGhathbar (فهد الغثبر) — MIT Licence",
+    )
     parser.add_argument(
         "directory", nargs="?",
         default=os.path.dirname(os.path.abspath(__file__)),
-        help="folder to process (default: the folder containing arabic.py)")
-    parser.add_argument(
+        help="folder to process (default: the folder containing arabic.py)",
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "-l", "--list", action="store_true",
+        help="list the files that need conversion; change nothing",
+    )
+    mode.add_argument(
         "-n", "--dry-run", action="store_true",
-        help="only print the planned renames; do not rename anything")
-    return parser.parse_args(argv)
+        help="show old -> new for every file; change nothing",
+    )
+    parser.add_argument("-q", "--quiet", action="store_true", help="no summary lines")
+    parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
+    return parser
 
 
-if __name__ == '__main__':
-    args = parse_args()
-    count = rename_files_in_directory(args.directory, dry_run=args.dry_run)
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    directory = Path(args.directory).expanduser()
+    if not directory.exists():
+        print(f"error: no such folder: {directory}", file=sys.stderr)
+        return 1
+    if not directory.is_dir():
+        print(f"error: not a folder: {directory}", file=sys.stderr)
+        return 1
+
+    plan_result = plan(directory)
+
+    if args.list:
+        render_list(plan_result)
+        report_summary(plan_result, args.quiet)
+        return 0
+
     if args.dry_run:
-        print(f"Dry run: nothing was renamed. ({count} files would be renamed)")
-    else:
-        print(f"Conversion completed successfully! ({count} files renamed)")
-    print("Script by Fahad ALGhathbar")
+        render_dry_run(plan_result)
+        report_summary(plan_result, args.quiet)
+        if not args.quiet:
+            print("Dry run: nothing was renamed.", file=sys.stderr)
+        return 0
+
+    failures = execute(plan_result, args.quiet)
+    report_summary(plan_result, args.quiet)
+    if failures:
+        print(
+            f"Finished with {failures} skipped/failed file(s); "
+            f"{len(plan_result.renames) - failures} renamed.",
+            file=sys.stderr,
+        )
+        return 2
+    if not args.quiet:
+        print(f"Conversion completed successfully! ({len(plan_result.renames)} files renamed)", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
