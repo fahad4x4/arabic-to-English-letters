@@ -15,6 +15,24 @@ Turns `01 الفاتحة.mp3` into `01 alfathh.mp3`. It also converts Arabic-Ind
 
 Works on Linux, macOS and Windows · Python 3.10+ · standard library only · GPL-3.0.
 
+### Download and run
+
+```bash
+git clone https://github.com/fahad4x4/arabic-to-English-letters.git
+cd arabic-to-English-letters
+python3 arabic.py --help        # nothing to install; it is one file
+```
+
+Or fetch only the script, since there is nothing else to install:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/fahad4x4/arabic-to-English-letters/master/arabic.py
+chmod +x arabic.py
+./arabic.py ~/Music             # or: python3 arabic.py ~/Music
+```
+
+On Windows use `python arabic.py` instead of `python3`, and `%USERPROFILE%\Music` as the folder.
+
 ### Use it
 
 ```bash
@@ -99,6 +117,24 @@ GPL-3.0. Copyright © 2026 Fahad ALGhathbar (فهد الغثبر) · [@fahad4x4]
 يحوّل `01 الفاتحة.mp3` إلى `01 alfathh.mp3`، ويحوّل الأرقام الهندية (`٢` ← `2`)، ويحذف التشكيل، ولا يكتب فوق أي ملف، ويسجّل كل تشغيل لتستطيع إرجاع الأسماء.
 
 يعمل على لينكس وماك وويندوز · Python 3.10+ · المكتبة القياسية فقط · GPL-3.0.
+
+### التحميل والتشغيل
+
+```bash
+git clone https://github.com/fahad4x4/arabic-to-English-letters.git
+cd arabic-to-English-letters
+python3 arabic.py --help        # لا شيء يُثبَّت؛ الملف واحد
+```
+
+أو نزّل السكربت وحده، فلا يوجد غيره لتثبيته:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/fahad4x4/arabic-to-English-letters/master/arabic.py
+chmod +x arabic.py
+./arabic.py ~/Music             # أو: python3 arabic.py ~/Music
+```
+
+وفي ويندوز استخدم `python arabic.py` بدل `python3`، والمجلد بصيغة `%USERPROFILE%\Music`.
 
 ### الاستخدام
 
