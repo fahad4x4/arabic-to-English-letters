@@ -66,6 +66,14 @@ def replace_arabic_with_english(text: str) -> str:
     return ''.join(ARABIC_TO_ENGLISH.get(ch, ch) for ch in text)
 
 
+def convert_text(text: str, collapse_spaces: bool = False) -> str:
+    """Transliterate a message, keeping line breaks, punctuation and Latin text."""
+    converted = replace_arabic_with_english(text)
+    if collapse_spaces:
+        converted = re.sub(r'[ \t]{2,}', ' ', converted)
+    return converted
+
+
 def needs_conversion(stem: str) -> bool:
     """True when the name would actually change."""
     converted = replace_arabic_with_english(stem).strip()
@@ -389,7 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "directory", nargs="?",
-        default=".",
+        default=None,
         help="folder to process (default: the current folder)",
     )
     mode = parser.add_mutually_exclusive_group()
@@ -405,6 +413,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--history", action="store_true",
         help="show the runs recorded in this folder's journal",
     )
+    mode.add_argument(
+        "-t", "--text", metavar="TEXT",
+        help="transliterate a message instead of files; use - to read stdin",
+    )
+    parser.add_argument(
+        "--collapse-spaces", action="store_true",
+        help="with --text, turn runs of spaces into a single space",
+    )
     parser.add_argument(
         "--undo", nargs="?", const="", default=None, metavar="RUN",
         help="restore the names of the last run, the N-th run, or the given run id",
@@ -414,10 +430,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def run_text(args: argparse.Namespace) -> int:
+    """--text mode: transliterate a message. Data on stdout, errors on stderr."""
+    if args.text == "-":
+        if sys.stdin.isatty():
+            print("error: --text - reads from stdin, but nothing is piped in", file=sys.stderr)
+            return 1
+        text = sys.stdin.read()
+    else:
+        text = args.text
+
+    if not text.strip():
+        print("error: nothing to convert", file=sys.stderr)
+        return 1
+
+    # One trailing newline on output, however the message arrived; explicit
+    # line breaks inside the message are kept.
+    converted = convert_text(text.rstrip("\n"), collapse_spaces=args.collapse_spaces)
+    print(converted)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
-    directory = Path(args.directory).expanduser()
+    directory = Path(args.directory or ".").expanduser()
     if not directory.exists():
         print(f"error: no such folder: {directory}", file=sys.stderr)
         return 1
@@ -427,6 +464,19 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.undo is not None and args.list:
         print("error: --undo cannot be combined with --list", file=sys.stderr)
+        return 1
+
+    if args.text is not None:
+        if args.undo is not None:
+            print("error: --undo cannot be combined with --text", file=sys.stderr)
+            return 1
+        if args.directory is not None:
+            print("error: --text takes no folder argument", file=sys.stderr)
+            return 1
+        return run_text(args)
+
+    if args.collapse_spaces:
+        print("error: --collapse-spaces is only used with --text", file=sys.stderr)
         return 1
 
     if args.history:

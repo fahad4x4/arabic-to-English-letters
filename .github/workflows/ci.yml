@@ -68,6 +68,20 @@ jobs:
           # a second undo is refused
           if python3 "$GITHUB_WORKSPACE/arabic.py" . --undo; then exit 1; else [ $? -eq 1 ]; fi
 
+      - name: Text mode
+        run: |
+          set -euo pipefail
+          out="$(python3 arabic.py -t "محاضرة عن الصبر")"
+          [ "$out" = "mhadrh aan alsbr" ]
+          [ "$(echo "ملف أغنية" | python3 arabic.py -t -)" = "mlf aghnyh" ]
+          [ "$(python3 arabic.py -t "أغنية    جديدة" --collapse-spaces)" = "aghnyh jdydh" ]
+          [ "$(python3 arabic.py -t "track 01 — أغنية")" = "track 01 — aghnyh" ]
+          # multi-line input keeps its line breaks
+          [ "$(printf 'السطر الأول\nالسطر الثاني\n' | python3 arabic.py -t - | wc -l)" -eq 2 ]
+          # empty text and a folder argument are refused
+          python3 arabic.py -t "" && exit 1 || [ $? -eq 1 ]
+          python3 arabic.py -t "أغنية" . && exit 1 || [ $? -eq 1 ]
+
       - name: Bad folder exits 1
         run: |
           python3 arabic.py /definitely/not/here && exit 1 || [ $? -eq 1 ]

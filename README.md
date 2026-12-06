@@ -37,6 +37,7 @@ Every real run writes what it did to a journal inside the folder (`.arabic-renam
 - Clear exit codes: `0` success, `1` bad folder or nothing to undo, `2` finished but a file was skipped.
 - **Undo:** every real run is journalled inside the folder, and `--undo` puts the names back — the last run, the N-th run, or a specific run id.
 - `--undo --dry-run` shows what would be restored, and `--history` lists every recorded run and whether it has been undone.
+- **Text mode:** `-t "..."` transliterates a message instead of files, and `-t -` reads it from stdin — same mapping as the file names.
 
 ### Requirements
 
@@ -73,6 +74,8 @@ python3 arabic.py --help
 | `-n`, `--dry-run` | Show `old -> new` for every file; change nothing |
 | `--history` | List the runs recorded in this folder's journal |
 | `--undo [RUN]` | Restore the last run, the N-th run (`--undo 2`), or a run id |
+| `-t`, `--text TEXT` | Transliterate a message instead of files; `-t -` reads stdin |
+| `--collapse-spaces` | With `--text`, turn runs of spaces into one space |
 | `-q`, `--quiet` | Hide the summary lines |
 | `-V`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
@@ -96,6 +99,25 @@ The journal is plain JSON Lines, one line per file:
 ```
 
 It stays inside the folder it describes, so moving the folder keeps the ability to undo. Delete it if you do not want the folder to remember anything.
+
+### Text mode
+
+```bash
+$ python3 arabic.py -t "محاضرة عن الصبر"
+mhadrh aan alsbr
+
+$ echo "ملف أغنية قديمة" | python3 arabic.py -t -
+mlf aghnyh qdymh
+
+$ python3 arabic.py -t "track 01 — أغنية"
+track 01 — aghnyh
+```
+
+Latin text, digits and punctuation are left alone, Arabic-Indic digits are converted, and line breaks inside the message are kept. Add `--collapse-spaces` to squeeze repeated spaces. The result goes to stdout, so it pipes:
+
+```bash
+python3 arabic.py -t "أغنية" | pbcopy
+```
 
 ### Exit codes
 
@@ -178,6 +200,7 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 - رموز خروج واضحة: `0` نجاح، `1` مجلد غير صالح أو لا شيء للتراجع، `2` انتهى مع تخطّي ملف.
 - **التراجع:** كل تشغيل حقيقي يُسجَّل داخل المجلد، و`--undo` يعيد الأسماء — آخر تشغيل، أو التشغيل رقم N، أو تشغيلًا بمعرّفه.
 - `--undo --dry-run` يعرض ما سيُعاد، و`--history` يسرد كل التشغيلات المسجّلة وهل تُرجع عنها.
+- **وضع النص:** `-t "..."` يحوّل رسالة بدل الملفات، و`-t -` يقرؤها من stdin — بنفس خريطة الحروف المستخدمة في الأسماء.
 
 ### المتطلبات
 
@@ -214,6 +237,8 @@ python3 arabic.py --help
 | `-n`، `--dry-run` | عرض الخطة (`القديم -> الجديد`) دون تغيير أي ملف |
 | `--history` | سرد التشغيلات المسجّلة في هذا المجلد |
 | `--undo [RUN]` | إعادة آخر تشغيل، أو التشغيل رقم N (`--undo 2`)، أو بمعرّفه |
+| `-t`، `--text TEXT` | تحويل رسالة بدل الملفات؛ و`-t -` يقرأ من stdin |
+| `--collapse-spaces` | مع `--text`، تحويل المسافات المتكررة إلى مسافة واحدة |
 | `-q`، `--quiet` | إخفاء أسطر الملخص |
 | `-V`، `--version` | طباعة الإصدار |
 | `-h`، `--help` | عرض المساعدة |
@@ -237,6 +262,25 @@ python3 arabic.py --undo 20261206T154423-b753
 ```
 
 ويبقى داخل المجلد الذي يصفه، فنقل المجلد يحفظ إمكانية التراجع. واحذفه إن لم تُرد أن يتذكّر المجلد شيئًا.
+
+### وضع النص
+
+```bash
+$ python3 arabic.py -t "محاضرة عن الصبر"
+mhadrh aan alsbr
+
+$ echo "ملف أغنية قديمة" | python3 arabic.py -t -
+mlf aghnyh qdymh
+
+$ python3 arabic.py -t "track 01 — أغنية"
+track 01 — aghnyh
+```
+
+النص اللاتيني والأرقام اللاتينية وعلامات الترقيم تبقى كما هي، والأرقام العربية الهندية تُحوَّل، وفواصل الأسطر داخل الرسالة تُحفظ. أضف `--collapse-spaces` لضغط المسافات المتكررة. والنتيجة تذهب إلى stdout فتصلح للأنابيب:
+
+```bash
+python3 arabic.py -t "أغنية" | pbcopy
+```
 
 ### رموز الخروج
 
