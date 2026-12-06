@@ -17,9 +17,9 @@
 
 `arabic.py` is a small Python 3 script that goes through a folder and renames every `.mp3` file whose name contains Arabic characters, replacing each Arabic letter with its Latin-letter equivalent. It is handy for music players, car stereos, and devices that cannot display Arabic file names.
 
-> **Warning:** the script renames files **in place**. Back up your folder before running it — the undo journal arrives in the next version.
-
 Planning and executing are separate: `--list` and `--dry-run` only read the folder, so what they print is exactly what a real run would do.
+
+Every real run writes what it did to a journal inside the folder (`.arabic-rename-journal.jsonl`), which is what `--undo` reads to put the names back.
 
 ### Features
 
@@ -34,7 +34,9 @@ Planning and executing are separate: `--list` and `--dry-run` only read the fold
 - `--list` (`-l`) prints only the names that need conversion, one per line, ready to pipe.
 - Dry-run mode (`--dry-run` / `-n`) shows the planned renames without changing any file.
 - Counters go to stderr, so `arabic.py -l | xargs ...` stays clean.
-- Clear exit codes: `0` success, `1` bad folder, `2` finished but a file could not be renamed.
+- Clear exit codes: `0` success, `1` bad folder or nothing to undo, `2` finished but a file was skipped.
+- **Undo:** every real run is journalled inside the folder, and `--undo` puts the names back — the last run, the N-th run, or a specific run id.
+- `--undo --dry-run` shows what would be restored, and `--history` lists every recorded run and whether it has been undone.
 
 ### Requirements
 
@@ -69,17 +71,39 @@ python3 arabic.py --help
 | `directory` | Folder to process (default: the folder containing `arabic.py`) |
 | `-l`, `--list` | List the files that need conversion; change nothing |
 | `-n`, `--dry-run` | Show `old -> new` for every file; change nothing |
+| `--history` | List the runs recorded in this folder's journal |
+| `--undo [RUN]` | Restore the last run, the N-th run (`--undo 2`), or a run id |
 | `-q`, `--quiet` | Hide the summary lines |
 | `-V`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
+
+### Undo
+
+```bash
+python3 arabic.py --history          # what has been done here?
+python3 arabic.py --undo --dry-run   # what would be restored?
+python3 arabic.py --undo             # put the last run back
+python3 arabic.py --undo 2           # the run before it
+python3 arabic.py --undo 20261206T154423-b753
+```
+
+`--undo` is deliberately cautious: it restores a file only when the renamed file still exists **and** the original name is free. Anything else is skipped with a message and the run ends with exit code `2` — nothing is overwritten and nothing is guessed. Undone entries stay in the journal marked `"undone": true`, so `--history` remains a full record.
+
+The journal is plain JSON Lines, one line per file:
+
+```json
+{"run": "20261206T154423-b753", "ts": "2026-12-06T15:44:23+03:00", "old": "أغنية.mp3", "new": "aghnyh.mp3", "undone": false, "undone_ts": null}
+```
+
+It stays inside the folder it describes, so moving the folder keeps the ability to undo. Delete it if you do not want the folder to remember anything.
 
 ### Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done, or nothing to do |
-| `1` | The folder does not exist or is not a folder |
-| `2` | Finished, but at least one file could not be renamed |
+| `1` | The folder does not exist, is not a folder, or there is nothing to undo |
+| `2` | Finished, but at least one file was skipped or could not be renamed |
 
 Example output:
 
@@ -134,9 +158,9 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 
 `arabic.py` سكربت صغير بلغة Python 3 يمرّ على ملفات مجلد معيّن، ويعيد تسمية كل ملف `.mp3` يحتوي اسمه على حروف عربية، بحيث يُستبدل كل حرف عربي بما يقابله من الحروف اللاتينية (الإنجليزية). وهو مفيد لمشغلات الصوت وأنظمة السيارات والأجهزة التي لا تعرض أسماء الملفات العربية.
 
-> **تنبيه:** يعيد السكربت تسمية الملفات **في مكانها مباشرة**، لذا احتفظ بنسخة احتياطية من المجلد قبل التشغيل — سجل التراجع يأتي في الإصدار القادم.
-
 التخطيط والتنفيذ منفصلان: `--list` و`--dry-run` يقرآن المجلد فقط، فما تطبعه هو بالضبط ما سيفعله التشغيل الحقيقي.
+
+وكل تشغيل حقيقي يكتب ما فعله في سجل داخل المجلد (`.arabic-rename-journal.jsonl`)، وهو ما يقرأه `--undo` لإعادة الأسماء.
 
 ### المزايا
 
@@ -151,7 +175,9 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 - `--list` (`-l`) يطبع أسماء الملفات التي تحتاج تحويلًا فقط، اسمًا في كل سطر، جاهزة للأنابيب.
 - وضع التجربة (`--dry-run` أو `-n`) يعرض الأسماء الجديدة المقترحة دون تغيير أي ملف.
 - العدّادات تذهب إلى stderr، فيبقى `arabic.py -l | xargs ...` نظيفًا.
-- رموز خروج واضحة: `0` نجاح، `1` مجلد غير صالح، `2` انتهى لكن ملفًا لم يُعَد تسميته.
+- رموز خروج واضحة: `0` نجاح، `1` مجلد غير صالح أو لا شيء للتراجع، `2` انتهى مع تخطّي ملف.
+- **التراجع:** كل تشغيل حقيقي يُسجَّل داخل المجلد، و`--undo` يعيد الأسماء — آخر تشغيل، أو التشغيل رقم N، أو تشغيلًا بمعرّفه.
+- `--undo --dry-run` يعرض ما سيُعاد، و`--history` يسرد كل التشغيلات المسجّلة وهل تُرجع عنها.
 
 ### المتطلبات
 
@@ -186,17 +212,39 @@ python3 arabic.py --help
 | `directory` | المجلد المراد معالجته (الافتراضي: مجلد `arabic.py`) |
 | `-l`، `--list` | عرض الملفات التي تحتاج تحويلًا فقط دون أي تغيير |
 | `-n`، `--dry-run` | عرض الخطة (`القديم -> الجديد`) دون تغيير أي ملف |
+| `--history` | سرد التشغيلات المسجّلة في هذا المجلد |
+| `--undo [RUN]` | إعادة آخر تشغيل، أو التشغيل رقم N (`--undo 2`)، أو بمعرّفه |
 | `-q`، `--quiet` | إخفاء أسطر الملخص |
 | `-V`، `--version` | طباعة الإصدار |
 | `-h`، `--help` | عرض المساعدة |
+
+### التراجع
+
+```bash
+python3 arabic.py --history          # وش صار هنا؟
+python3 arabic.py --undo --dry-run   # وش بيرجع؟
+python3 arabic.py --undo             # رجّع آخر تشغيل
+python3 arabic.py --undo 2           # اللي قبله
+python3 arabic.py --undo 20261206T154423-b753
+```
+
+`--undo` حذر بطبيعته: يعيد الملف فقط إذا كان الاسم الجديد ما زال موجودًا **والاسم الأصلي حرّ**. أي حالة أخرى تُتخطّى برسالة، وينتهي التشغيل بالرمز `2` — بلا كتابة فوق شيء وبلا تخمين. والسطور المُتراجَع عنها تبقى في السجل معلَّمة `"undone": true`، فيظل `--history` سجلًا كاملًا.
+
+السجل نصّي بصيغة JSON Lines، سطر لكل ملف:
+
+```json
+{"run": "20261206T154423-b753", "ts": "2026-12-06T15:44:23+03:00", "old": "أغنية.mp3", "new": "aghnyh.mp3", "undone": false, "undone_ts": null}
+```
+
+ويبقى داخل المجلد الذي يصفه، فنقل المجلد يحفظ إمكانية التراجع. واحذفه إن لم تُرد أن يتذكّر المجلد شيئًا.
 
 ### رموز الخروج
 
 | الرمز | المعنى |
 | --- | --- |
 | `0` | تمّ، أو لا يوجد ما يُحوَّل |
-| `1` | المجلد غير موجود أو ليس مجلدًا |
-| `2` | انتهى، لكن ملفًا واحدًا على الأقل تعذّرت إعادة تسميته |
+| `1` | المجلد غير موجود أو ليس مجلدًا، أو لا يوجد ما يُتراجع عنه |
+| `2` | انتهى، لكن ملفًا واحدًا على الأقل تُخطّي أو تعذّرت إعادة تسميته |
 
 مثال على المخرجات:
 

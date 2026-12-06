@@ -47,6 +47,27 @@ jobs:
           [ -f notes.txt ]
           [ "$(ls -1 *.mp3 | wc -l)" -eq 4 ]
 
+          # the journal exists and is not treated as a target
+          [ -f .arabic-rename-journal.jsonl ]
+          if python3 "$GITHUB_WORKSPACE/arabic.py" -l . 2>&1 | grep -q "arabic-rename-journal"; then
+            echo "the journal must never be listed as a file to convert"; exit 1
+          fi
+
+          # --history lists the run
+          python3 "$GITHUB_WORKSPACE/arabic.py" --history 2>&1 | grep -q "\[active\]"
+
+          # undo restores every original name, and the originals are back
+          python3 "$GITHUB_WORKSPACE/arabic.py" . --undo -q
+          [ -f "أغنية.mp3" ]
+          [ -f "قصيدة.mp3" ]
+          [ -f "قصيده.mp3" ]
+          [ -f song.mp3 ]
+          [ -f notes.txt ]
+          [ ! -f aghnyh.mp3 ]
+
+          # a second undo is refused
+          if python3 "$GITHUB_WORKSPACE/arabic.py" . --undo; then exit 1; else [ $? -eq 1 ]; fi
+
       - name: Bad folder exits 1
         run: |
           python3 arabic.py /definitely/not/here && exit 1 || [ $? -eq 1 ]

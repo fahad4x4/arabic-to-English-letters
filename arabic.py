@@ -10,6 +10,10 @@ names without touching anything, and *executing* applies that plan. --list and
 --dry-run only ever run the planner, so what you see is exactly what a real run
 would do.
 
+Every real run appends what it did to a journal inside the folder, which is what
+--undo reads to put the names back. --list, --dry-run and --history never touch
+a file.
+
 Author: Fahad ALGhathbar (فهد الغثبر) — MIT Licence
 Repository: https://github.com/fahad4x4/arabic-to-English-letters
 """
@@ -17,16 +21,22 @@ Repository: https://github.com/fahad4x4/arabic-to-English-letters
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
+import secrets
 import sys
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 __version__ = "1.0.0-dev"
 
 # Files handled in this version. Anything else is listed and left alone.
 TARGET_EXT = ".mp3"
+
+# Journal of applied renames, kept inside the folder so it travels with it.
+JOURNAL_NAME = ".arabic-rename-journal.jsonl"
 
 # Arabic letter -> Latin letters.
 ARABIC_TO_ENGLISH = {
@@ -106,6 +116,8 @@ def plan(directory: Path) -> Plan:
     taken = {p.name for p in files}
 
     for path in files:
+        if path.name == JOURNAL_NAME:
+            continue                      # our own bookkeeping, never a target
         stem, ext = os.path.splitext(path.name)
         if ext.lower() != TARGET_EXT:
             result.others.append(path.name)
@@ -169,9 +181,10 @@ def report_summary(plan_result: Plan, quiet: bool) -> None:
 # --------------------------------------------------------------------------- #
 # executing
 # --------------------------------------------------------------------------- #
-def execute(plan_result: Plan, quiet: bool) -> int:
-    """Apply the plan. Returns the number of files that could not be renamed."""
+def execute(plan_result: Plan, quiet: bool, run_id: str) -> int:
+    """Apply the plan and journal it. Returns the number of files not renamed."""
     failures = 0
+    applied: list[Rename] = []
     width = _mapping_width(plan_result)
     for rename in plan_result.renames:
         source = plan_result.directory / rename.old
@@ -188,7 +201,181 @@ def execute(plan_result: Plan, quiet: bool) -> int:
             failures += 1
             continue
         print(format_mapping(rename, width))
+        applied.append(rename)
+
+    if applied:
+        append_journal(plan_result.directory, run_id, applied)
     return failures
+
+
+# --------------------------------------------------------------------------- #
+# journal: what was done, so it can be undone
+# --------------------------------------------------------------------------- #
+def journal_path(directory: Path) -> Path:
+    return directory / JOURNAL_NAME
+
+
+def new_run_id() -> str:
+    return datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + secrets.token_hex(2)
+
+
+def now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def read_journal(directory: Path) -> list[dict]:
+    """Read the journal; unreadable lines are skipped, never fatal."""
+    path = journal_path(directory)
+    if not path.exists():
+        return []
+    entries: list[dict] = []
+    with path.open(encoding="utf-8") as handle:
+        for number, line in enumerate(handle, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                print(f"warning: journal line {number} is damaged, ignoring it", file=sys.stderr)
+                continue
+            if {"run", "old", "new"} <= entry.keys():
+                entries.append(entry)
+            else:
+                print(f"warning: journal line {number} is incomplete, ignoring it", file=sys.stderr)
+    return entries
+
+
+def write_journal(directory: Path, entries: list[dict]) -> None:
+    """Rewrite the journal atomically: a crash must not truncate it."""
+    path = journal_path(directory)
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        for entry in entries:
+            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    os.replace(temporary, path)
+
+
+def append_journal(directory: Path, run_id: str, applied: list[Rename]) -> None:
+    stamp = now()
+    with journal_path(directory).open("a", encoding="utf-8") as handle:
+        for rename in applied:
+            handle.write(json.dumps(
+                {"run": run_id, "ts": stamp, "old": rename.old, "new": rename.new,
+                 "undone": False, "undone_ts": None},
+                ensure_ascii=False) + "\n")
+
+
+def group_runs(entries: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Runs in the order they happened, each with its own entries."""
+    order: list[str] = []
+    grouped: dict[str, list[dict]] = {}
+    for entry in entries:
+        run = entry["run"]
+        if run not in grouped:
+            grouped[run] = []
+            order.append(run)
+        grouped[run].append(entry)
+    return [(run, grouped[run]) for run in order]
+
+
+def pick_run(entries: list[dict], selector: str) -> str | None:
+    """Resolve --undo's argument: empty = newest active run, N = N-th, else id."""
+    runs = group_runs(entries)
+    if not runs:
+        return None
+    if selector == "":
+        for run, run_entries in reversed(runs):
+            if any(not entry.get("undone") for entry in run_entries):
+                return run
+        return runs[-1][0]
+    if selector.isdigit():
+        index = int(selector)
+        if 1 <= index <= len(runs):
+            return runs[-index][0]
+        return None
+    if any(run == selector for run, _ in runs):
+        return selector
+    return None
+
+
+def render_history(directory: Path, entries: list[dict]) -> None:
+    runs = group_runs(entries)
+    if not runs:
+        print(f"no journal in {directory} — nothing has been renamed here yet", file=sys.stderr)
+        return
+    print(f"journal: {journal_path(directory)}", file=sys.stderr)
+    for position, (run, run_entries) in enumerate(reversed(runs), start=1):
+        pending = [e for e in run_entries if not e.get("undone")]
+        status = "active" if pending else "undone"
+        stamp = run_entries[0].get("ts", "?")
+        print(f"{position:>2}. {run}  {stamp}  {len(run_entries)} file(s)  [{status}]")
+        for entry in run_entries:
+            mark = "  (undone)" if entry.get("undone") else ""
+            print(f"      {entry['old']}  ->  {entry['new']}{mark}")
+
+
+def undo(directory: Path, selector: str, dry_run: bool, quiet: bool) -> int:
+    """Put the names of one run back. Returns the process exit code."""
+    entries = read_journal(directory)
+    if not entries:
+        print(f"error: no journal in {directory}, nothing to undo", file=sys.stderr)
+        return 1
+
+    run = pick_run(entries, selector)
+    if run is None:
+        print(f"error: no such run: {selector or '(none)'} (see --history)", file=sys.stderr)
+        return 1
+
+    selected = [entry for entry in entries if entry["run"] == run]
+    if all(entry.get("undone") for entry in selected):
+        print(f"error: run {run} is already undone", file=sys.stderr)
+        return 1
+
+    restored = 0
+    skipped = 0
+    # Undo in reverse so a chain of renames unwinds in the right order.
+    for entry in reversed(selected):
+        if entry.get("undone"):
+            continue
+        current = directory / entry["new"]
+        original = directory / entry["old"]
+        if not current.exists():
+            print(f"skip: {entry['new']} is gone (moved or deleted by hand)", file=sys.stderr)
+            skipped += 1
+            continue
+        if original.exists():
+            print(f"skip: cannot restore {entry['old']} — a file with that name exists", file=sys.stderr)
+            skipped += 1
+            continue
+        if dry_run:
+            print(f"would restore: {entry['new']}  ->  {entry['old']}")
+            restored += 1
+            continue
+        try:
+            current.rename(original)
+        except OSError as error:
+            print(f"failed: {entry['new']}: {error.strerror or error}", file=sys.stderr)
+            skipped += 1
+            continue
+        entry["undone"] = True
+        entry["undone_ts"] = now()
+        print(f"{entry['new']}  ->  {entry['old']}")
+        restored += 1
+
+    if not dry_run and restored:
+        write_journal(directory, entries)
+
+    sys.stdout.flush()
+    if not quiet:
+        if dry_run:
+            print(f"Dry run: nothing was restored. ({restored} file(s) would be)", file=sys.stderr)
+        else:
+            print(f"Restored {restored} file(s) from run {run}.", file=sys.stderr)
+    if skipped:
+        print(f"Finished with {skipped} skipped file(s).", file=sys.stderr)
+        return 2
+    return 0
 
 
 # --------------------------------------------------------------------------- #
@@ -202,8 +389,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "directory", nargs="?",
-        default=os.path.dirname(os.path.abspath(__file__)),
-        help="folder to process (default: the folder containing arabic.py)",
+        default=".",
+        help="folder to process (default: the current folder)",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -212,7 +399,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     mode.add_argument(
         "-n", "--dry-run", action="store_true",
-        help="show old -> new for every file; change nothing",
+        help="show old -> new (or, with --undo, what would be restored); change nothing",
+    )
+    mode.add_argument(
+        "--history", action="store_true",
+        help="show the runs recorded in this folder's journal",
+    )
+    parser.add_argument(
+        "--undo", nargs="?", const="", default=None, metavar="RUN",
+        help="restore the names of the last run, the N-th run, or the given run id",
     )
     parser.add_argument("-q", "--quiet", action="store_true", help="no summary lines")
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
@@ -230,6 +425,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: not a folder: {directory}", file=sys.stderr)
         return 1
 
+    if args.undo is not None and args.list:
+        print("error: --undo cannot be combined with --list", file=sys.stderr)
+        return 1
+
+    if args.history:
+        render_history(directory, read_journal(directory))
+        return 0
+
+    if args.undo is not None:
+        return undo(directory, args.undo, dry_run=args.dry_run, quiet=args.quiet)
+
     plan_result = plan(directory)
 
     if args.list:
@@ -244,7 +450,11 @@ def main(argv: list[str] | None = None) -> int:
             print("Dry run: nothing was renamed.", file=sys.stderr)
         return 0
 
-    failures = execute(plan_result, args.quiet)
+    if plan_result.empty and not args.quiet:
+        print(f"Nothing to rename in {directory}.", file=sys.stderr)
+        return 0
+
+    failures = execute(plan_result, args.quiet, new_run_id())
     report_summary(plan_result, args.quiet)
     if failures:
         print(
