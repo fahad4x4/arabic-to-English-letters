@@ -136,14 +136,21 @@ def render_list(plan_result: Plan) -> None:
         print(rename.old)
 
 
+def _mapping_width(plan_result: Plan) -> int:
+    return max((len(r.old) for r in plan_result.renames), default=0)
+
+
+def format_mapping(rename: Rename, width: int) -> str:
+    """One line of the preview; the real run prints the same text."""
+    note = "   (name already taken, suffix added)" if rename.collided else ""
+    return f"{rename.old.ljust(width)}  ->  {rename.new}{note}"
+
+
 def render_dry_run(plan_result: Plan) -> None:
     """Print the planned mapping to stdout."""
-    if not plan_result.renames:
-        return
-    width = max(len(r.old) for r in plan_result.renames)
+    width = _mapping_width(plan_result)
     for rename in plan_result.renames:
-        note = "   (name already taken, suffix added)" if rename.collided else ""
-        print(f"{rename.old.ljust(width)}  ->  {rename.new}{note}")
+        print(format_mapping(rename, width))
 
 
 def report_summary(plan_result: Plan, quiet: bool) -> None:
@@ -165,6 +172,7 @@ def report_summary(plan_result: Plan, quiet: bool) -> None:
 def execute(plan_result: Plan, quiet: bool) -> int:
     """Apply the plan. Returns the number of files that could not be renamed."""
     failures = 0
+    width = _mapping_width(plan_result)
     for rename in plan_result.renames:
         source = plan_result.directory / rename.old
         target = plan_result.directory / rename.new
@@ -179,7 +187,7 @@ def execute(plan_result: Plan, quiet: bool) -> int:
             print(f"failed: {rename.old}: {error.strerror or error}", file=sys.stderr)
             failures += 1
             continue
-        print(f"{rename.old}  ->  {rename.new}")
+        print(format_mapping(rename, width))
     return failures
 
 
