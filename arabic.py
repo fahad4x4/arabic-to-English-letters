@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 # Files handled in this version. Anything else is listed and left alone.
 TARGET_EXT = ".mp3"
@@ -387,6 +387,131 @@ def undo(directory: Path, selector: str, dry_run: bool, quiet: bool) -> int:
 
 
 # --------------------------------------------------------------------------- #
+# interactive menu
+# --------------------------------------------------------------------------- #
+MENU_ITEMS = [
+    ("1", "عرض الملفات التي تحتاج تحويلًا"),
+    ("2", "معاينة التحويل (القديم -> الجديد)"),
+    ("3", "تنفيذ التحويل"),
+    ("4", "التراجع عن آخر تشغيل"),
+    ("5", "سجل التشغيلات"),
+    ("6", "تحويل رسالة"),
+    ("7", "تغيير المجلد"),
+    ("8", "خروج"),
+]
+
+
+def ask(prompt: str) -> str:
+    """Read one line from the user. Separate so tests can replace it."""
+    return input(prompt)
+
+
+def confirm(question: str) -> bool:
+    answer = ask(f"{question} [y/N] ").strip().lower()
+    return answer in {"y", "yes", "نعم", "ن"}
+
+
+def menu_header(directory: Path) -> None:
+    pending = len(plan(directory).renames) if directory.is_dir() else 0
+    print(f"\narabic.py {__version__} — المجلد: {directory}  ({pending} ملف يحتاج تحويلًا)")
+    for key, label in MENU_ITEMS:
+        print(f"  {key}) {label}")
+    print("  (Enter = إعادة العرض، q = خروج)")
+
+
+def menu_list(directory: Path) -> None:
+    pending = plan(directory)
+    render_list(pending)
+    report_summary(pending, quiet=False)
+
+
+def menu_preview(directory: Path) -> None:
+    pending = plan(directory)
+    if pending.empty:
+        print("لا يوجد ما يُحوَّل هنا.")
+        return
+    render_dry_run(pending)
+    report_summary(pending, quiet=False)
+
+
+def menu_convert(directory: Path) -> None:
+    pending = plan(directory)
+    if pending.empty:
+        print("لا يوجد ما يُحوَّل هنا.")
+        return
+    if not confirm(f"تحويل {len(pending.renames)} ملفًا في {directory}؟"):
+        print("أُلغي.")
+        return
+    failures = execute(pending, quiet=False, run_id=new_run_id())
+    if failures:
+        print(f"انتهى مع {failures} ملفًا متخطّى أو فاشل.", file=sys.stderr)
+
+
+def menu_undo(directory: Path) -> None:
+    if not read_journal(directory):
+        print("لا يوجد سجل تراجع في هذا المجلد.")
+        return
+    if not confirm("إرجاع أسماء آخر تشغيل؟"):
+        print("أُلغي.")
+        return
+    undo(directory, "", dry_run=False, quiet=False)
+
+
+def menu_text() -> None:
+    message = ask("الرسالة: ").strip()
+    if not message:
+        print("لا يوجد نص للتحويل.")
+        return
+    print(convert_text(message))
+
+
+def menu_folder(directory: Path) -> Path:
+    raw = ask("مسار المجلد (Enter للإلغاء): ").strip()
+    if not raw:
+        return directory
+    candidate = Path(raw).expanduser()
+    if not candidate.is_dir():
+        print(f"خطأ: ليس مجلدًا: {candidate}", file=sys.stderr)
+        return directory
+    return candidate
+
+
+def menu(directory: Path) -> int:
+    """Numbered menu that dispatches to the same functions the CLI uses."""
+    try:
+        while True:
+            menu_header(directory)
+            choice = ask("اختر رقمًا: ").strip().lower()
+
+            if choice in {"8", "q", "quit"}:
+                return 0
+            if choice == "":
+                continue
+            if choice == "1":
+                menu_list(directory)
+            elif choice == "2":
+                menu_preview(directory)
+            elif choice == "3":
+                menu_convert(directory)
+            elif choice == "4":
+                menu_undo(directory)
+            elif choice == "5":
+                render_history(directory, read_journal(directory))
+            elif choice == "6":
+                menu_text()
+            elif choice == "7":
+                directory = menu_folder(directory)
+            else:
+                print(f"اختيار غير معروف: {choice}", file=sys.stderr)
+    except EOFError:
+        print()
+        return 0
+    except KeyboardInterrupt:
+        print()
+        return 130
+
+
+# --------------------------------------------------------------------------- #
 # command line
 # --------------------------------------------------------------------------- #
 def build_parser() -> argparse.ArgumentParser:
@@ -424,6 +549,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--undo", nargs="?", const="", default=None, metavar="RUN",
         help="restore the names of the last run, the N-th run, or the given run id",
+    )
+    parser.add_argument(
+        "-i", "--interactive", action="store_true",
+        help="open the numbered menu (also the default when run with no arguments on a terminal)",
+    )
+    parser.add_argument(
+        "--no-menu", action="store_true",
+        help="never open the menu, even on a terminal with no arguments",
     )
     parser.add_argument("-q", "--quiet", action="store_true", help="no summary lines")
     parser.add_argument("-V", "--version", action="version", version=f"%(prog)s {__version__}")
@@ -478,6 +611,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.collapse_spaces:
         print("error: --collapse-spaces is only used with --text", file=sys.stderr)
         return 1
+
+    bare_invocation = (
+        args.directory is None
+        and not args.list and not args.dry_run and not args.history
+        and args.text is None and args.undo is None
+    )
+    if args.interactive and not bare_invocation:
+        print("error: --interactive takes no other mode or folder", file=sys.stderr)
+        return 1
+    if args.interactive or (bare_invocation and not args.no_menu and sys.stdin.isatty()):
+        return menu(Path(".").resolve())
 
     if args.history:
         render_history(directory, read_journal(directory))

@@ -85,6 +85,22 @@ jobs:
           python3 arabic.py -t "" && exit 1 || [ $? -eq 1 ]
           python3 arabic.py -t "أغنية" . && exit 1 || [ $? -eq 1 ]
 
+      - name: Menu smoke test
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          cd "$work"
+          touch "أغنية.mp3"
+          # drive the menu without a tty: list, then quit
+          printf '1\n8\n' | python3 "$GITHUB_WORKSPACE/arabic.py" -i | grep -q "أغنية.mp3"
+          # converting needs a confirmation, refusing leaves the file alone
+          printf '3\nn\n8\n' | python3 "$GITHUB_WORKSPACE/arabic.py" -i >/dev/null
+          [ -f "أغنية.mp3" ]
+          # accepting converts and journals
+          printf '3\ny\n8\n' | python3 "$GITHUB_WORKSPACE/arabic.py" -i >/dev/null
+          [ -f aghnyh.mp3 ]
+          [ -f .arabic-rename-journal.jsonl ]
+
       - name: Bad folder exits 1
         run: |
           python3 arabic.py /definitely/not/here && exit 1 || [ $? -eq 1 ]

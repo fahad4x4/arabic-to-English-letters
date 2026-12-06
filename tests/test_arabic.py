@@ -8,9 +8,11 @@ import contextlib
 import io
 import json
 import sys
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -295,6 +297,129 @@ class CommandLineTests(FolderTestCase):
         folder = self.folder()
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(arabic.main([str(folder)]), 0)
+
+
+class MenuTests(FolderTestCase):
+    """The menu is driven by scripted answers, so no terminal is needed."""
+
+    def drive(self, folder: Path, answers: list[str]) -> tuple[int, str, str]:
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(arabic, "ask", side_effect=answers), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = arabic.menu(folder)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_quit_with_8(self):
+        self.assertEqual(self.drive(self.folder(), ["8"])[0], 0)
+
+    def test_quit_with_q(self):
+        self.assertEqual(self.drive(self.folder(), ["q"])[0], 0)
+
+    def test_menu_shows_the_numbered_choices(self):
+        _, out, _ = self.drive(self.folder("أغنية.mp3"), ["8"])
+        for number in "12345678":
+            self.assertIn(f"{number})", out)
+        self.assertIn("1 ملف يحتاج تحويلًا", out)
+
+    def test_list_choice(self):
+        _, out, _ = self.drive(self.folder("أغنية.mp3"), ["1", "8"])
+        self.assertIn("أغنية.mp3", out)
+        self.assertNotIn("aghnyh.mp3", out)
+
+    def test_preview_choice(self):
+        _, out, _ = self.drive(self.folder("أغنية.mp3"), ["2", "8"])
+        self.assertIn("aghnyh.mp3", out)
+
+    def test_convert_needs_confirmation(self):
+        folder = self.folder("أغنية.mp3")
+        _, out, _ = self.drive(folder, ["3", "n", "8"])
+        self.assertIn("أُلغي", out)
+        self.assertTrue((folder / "أغنية.mp3").exists())
+
+    def test_convert_with_yes(self):
+        folder = self.folder("أغنية.mp3")
+        self.drive(folder, ["3", "y", "8"])
+        self.assertTrue((folder / "aghnyh.mp3").exists())
+        self.assertEqual(len(arabic.read_journal(folder)), 1)
+
+    def test_undo_choice_restores_names(self):
+        folder = self.folder("أغنية.mp3")
+        self.drive(folder, ["3", "y", "4", "y", "8"])
+        self.assertTrue((folder / "أغنية.mp3").exists())
+
+    def test_history_choice(self):
+        folder = self.folder("أغنية.mp3")
+        _, out, _ = self.drive(folder, ["3", "y", "5", "8"])
+        self.assertIn("[active]", out)
+
+    def test_text_choice(self):
+        _, out, _ = self.drive(self.folder(), ["6", "محاضرة عن الصبر", "8"])
+        self.assertIn("mhadrh aan alsbr", out)
+
+    def test_change_folder_choice(self):
+        other = self.folder("قصيدة.mp3")
+        _, out, _ = self.drive(self.folder("أغنية.mp3"), ["7", str(other), "1", "8"])
+        self.assertIn("قصيدة.mp3", out)
+        self.assertNotIn("أغنية.mp3", out)
+
+    def test_unknown_choice_is_reported(self):
+        code, _, err = self.drive(self.folder(), ["x", "8"])
+        self.assertEqual(code, 0)
+        self.assertIn("اختيار غير معروف", err)
+
+    def test_empty_answer_redraws(self):
+        code, out, _ = self.drive(self.folder(), ["", "8"])
+        self.assertEqual(code, 0)
+        # the menu is drawn once per loop, so an empty answer draws it again
+        self.assertEqual(out.count("1) عرض الملفات"), 2)
+
+    def test_eof_exits_cleanly(self):
+        with mock.patch.object(arabic, "ask", side_effect=EOFError), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(arabic.menu(self.folder()), 0)
+
+    def test_ctrl_c_exits_with_130(self):
+        with mock.patch.object(arabic, "ask", side_effect=KeyboardInterrupt), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(arabic.menu(self.folder()), 130)
+
+    # ---- when does the menu open at all? ----
+    def enter_folder(self, folder: Path) -> None:
+        previous = os.getcwd()
+        os.chdir(folder)
+        self.addCleanup(os.chdir, previous)
+
+    def test_no_menu_without_a_terminal(self):
+        folder = self.folder("أغنية.mp3")
+        self.enter_folder(folder)
+        with mock.patch("sys.stdin.isatty", return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(arabic.main([]), 0)
+        self.assertTrue((folder / "aghnyh.mp3").exists())
+
+    def test_menu_opens_on_a_terminal_with_no_arguments(self):
+        folder = self.folder("أغنية.mp3")
+        self.enter_folder(folder)
+        with mock.patch("sys.stdin.isatty", return_value=True), \
+                mock.patch.object(arabic, "menu", return_value=0) as opener, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(arabic.main([]), 0)
+        opener.assert_called_once()
+        self.assertTrue((folder / "أغنية.mp3").exists())
+
+    def test_no_menu_flag_wins(self):
+        folder = self.folder("أغنية.mp3")
+        self.enter_folder(folder)
+        with mock.patch("sys.stdin.isatty", return_value=True), \
+                mock.patch.object(arabic, "menu") as opener, \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(arabic.main(["--no-menu"]), 0)
+        opener.assert_not_called()
+        self.assertTrue((folder / "aghnyh.mp3").exists())
+
+    def test_interactive_with_a_folder_is_refused(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(arabic.main(["-i", "."]), 1)
 
 
 if __name__ == "__main__":

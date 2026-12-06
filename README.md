@@ -38,6 +38,7 @@ Every real run writes what it did to a journal inside the folder (`.arabic-renam
 - **Undo:** every real run is journalled inside the folder, and `--undo` puts the names back — the last run, the N-th run, or a specific run id.
 - `--undo --dry-run` shows what would be restored, and `--history` lists every recorded run and whether it has been undone.
 - **Text mode:** `-t "..."` transliterates a message instead of files, and `-t -` reads it from stdin — same mapping as the file names.
+- **Interactive menu:** run `arabic.py` with no arguments on a terminal and it opens a numbered menu (list, preview, convert, undo, history, text, change folder).
 
 ### Requirements
 
@@ -76,6 +77,8 @@ python3 arabic.py --help
 | `--undo [RUN]` | Restore the last run, the N-th run (`--undo 2`), or a run id |
 | `-t`, `--text TEXT` | Transliterate a message instead of files; `-t -` reads stdin |
 | `--collapse-spaces` | With `--text`, turn runs of spaces into one space |
+| `-i`, `--interactive` | Open the numbered menu (also the default with no arguments on a terminal) |
+| `--no-menu` | Never open the menu, even on a terminal with no arguments |
 | `-q`, `--quiet` | Hide the summary lines |
 | `-V`, `--version` | Print the version |
 | `-h`, `--help` | Show help |
@@ -99,6 +102,27 @@ The journal is plain JSON Lines, one line per file:
 ```
 
 It stays inside the folder it describes, so moving the folder keeps the ability to undo. Delete it if you do not want the folder to remember anything.
+
+### Interactive menu
+
+```bash
+$ python3 arabic.py
+arabic.py 1.1.0 — folder: /home/fahad/Music  (3 files to convert)
+  1) list the files that need conversion
+  2) preview the renames
+  3) convert now
+  4) undo the last run
+  5) history
+  6) convert a message
+  7) change folder
+  8) quit
+  (Enter = redraw, q = quit)
+Choose a number:
+```
+
+The menu is a thin front-end: every entry calls the same function the command line calls, so the two can never disagree. Converting and undoing ask for confirmation first, and any error returns you to the menu instead of ending the program.
+
+It only opens when there is a terminal and no arguments — pipes, cron jobs and scripts keep the old behaviour, and `--no-menu` forces that explicitly. `Ctrl-C` exits with code 130, `Ctrl-D` with 0, without a traceback.
 
 ### Text mode
 
@@ -211,6 +235,7 @@ Special thanks to Eng. Fahad Al-Duraibi ([@fduraibi](https://github.com/fduraibi
 - **التراجع:** كل تشغيل حقيقي يُسجَّل داخل المجلد، و`--undo` يعيد الأسماء — آخر تشغيل، أو التشغيل رقم N، أو تشغيلًا بمعرّفه.
 - `--undo --dry-run` يعرض ما سيُعاد، و`--history` يسرد كل التشغيلات المسجّلة وهل تُرجع عنها.
 - **وضع النص:** `-t "..."` يحوّل رسالة بدل الملفات، و`-t -` يقرؤها من stdin — بنفس خريطة الحروف المستخدمة في الأسماء.
+- **قائمة تفاعلية:** شغّل `arabic.py` بلا وسائط في طرفية فتفتح قائمة مرقّمة (عرض، معاينة، تحويل، تراجع، سجل، رسالة، تغيير المجلد).
 
 ### المتطلبات
 
@@ -249,6 +274,8 @@ python3 arabic.py --help
 | `--undo [RUN]` | إعادة آخر تشغيل، أو التشغيل رقم N (`--undo 2`)، أو بمعرّفه |
 | `-t`، `--text TEXT` | تحويل رسالة بدل الملفات؛ و`-t -` يقرأ من stdin |
 | `--collapse-spaces` | مع `--text`، تحويل المسافات المتكررة إلى مسافة واحدة |
+| `-i`، `--interactive` | فتح القائمة المرقّمة (وهي الافتراضي بلا وسائط في طرفية) |
+| `--no-menu` | عدم فتح القائمة إطلاقًا حتى في طرفية بلا وسائط |
 | `-q`، `--quiet` | إخفاء أسطر الملخص |
 | `-V`، `--version` | طباعة الإصدار |
 | `-h`، `--help` | عرض المساعدة |
@@ -272,6 +299,27 @@ python3 arabic.py --undo 20261206T154423-b753
 ```
 
 ويبقى داخل المجلد الذي يصفه، فنقل المجلد يحفظ إمكانية التراجع. واحذفه إن لم تُرد أن يتذكّر المجلد شيئًا.
+
+### القائمة التفاعلية
+
+```bash
+$ python3 arabic.py
+arabic.py 1.1.0 — المجلد: /home/fahad/Music  (3 ملف يحتاج تحويلًا)
+  1) عرض الملفات التي تحتاج تحويلًا
+  2) معاينة التحويل (القديم -> الجديد)
+  3) تنفيذ التحويل
+  4) التراجع عن آخر تشغيل
+  5) سجل التشغيلات
+  6) تحويل رسالة
+  7) تغيير المجلد
+  8) خروج
+  (Enter = إعادة العرض، q = خروج)
+اختر رقمًا:
+```
+
+القائمة واجهة رقيقة: كل خيار يستدعي نفس الدالة التي يستدعيها سطر الأوامر، فلا يمكن أن يختلفا. والتحويل والتراجع يسألان للتأكيد أولًا، وأي خطأ يعيدك إلى القائمة بدل إنهاء البرنامج.
+
+وهي تفتح فقط عند وجود طرفية وبلا وسائط — فالأنابيب وcron والسكربتات تحتفظ بالسلوك القديم، و`--no-menu` يفرض ذلك صراحة. و`Ctrl-C` يخرج بالرمز 130 و`Ctrl-D` بالرمز 0 دون أثر مكدّس.
 
 ### وضع النص
 
