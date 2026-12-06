@@ -153,10 +153,20 @@ To convert: 2 · already Latin: 14 · other files: 1
 
 ```text
 arabic-to-English-letters/
-├── arabic.py    # the renaming script
-├── LICENSE      # GNU GPL v3
+├── arabic.py              # the script
+├── tests/test_arabic.py   # unit tests
+├── .github/workflows/     # CI: tests on Python 3.10–3.14
+├── LICENSE                # GNU GPL v3
 └── README.md
 ```
+
+### Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+39 tests cover the transliteration table, planning (including collisions and the journal file), execution, undo (missing file, occupied name, N-th run, damaged journal), text mode and the command-line refusals. CI runs them on Python 3.10, 3.12, 3.13 and 3.14.
 
 ### License
 
@@ -316,10 +326,20 @@ To convert: 2 · already Latin: 14 · other files: 1
 
 ```text
 arabic-to-English-letters/
-├── arabic.py    # سكربت إعادة التسمية
-├── LICENSE      # رخصة GNU GPL v3
+├── arabic.py              # سكربت إعادة التسمية
+├── tests/test_arabic.py   # اختبارات الوحدة
+├── .github/workflows/     # فحص آلي على Python 3.10–3.14
+├── LICENSE                # رخصة GNU GPL v3
 └── README.md
 ```
+
+### الاختبارات
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+39 اختبارًا تغطي جدول الحروف، والتخطيط (بما فيه التعارض وملف السجل)، والتنفيذ، والتراجع (ملف مفقود، اسم محجوز، التشغيل رقم N، سجل تالف)، ووضع النص، ورفض التركيبات. ويشغّلها CI على Python 3.10 و3.12 و3.13 و3.14.
 
 ### الرخصة
 

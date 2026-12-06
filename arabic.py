@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.0.0-dev"
+__version__ = "1.0.0"
 
 # Files handled in this version. Anything else is listed and left alone.
 TARGET_EXT = ".mp3"
