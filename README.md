@@ -102,6 +102,10 @@ python3 -m unittest discover -s tests -v
 
 58 tests, run by CI on Python 3.10, 3.12, 3.13 and 3.14.
 
+### Credits
+
+The first version of this script (2019) was written by **Fahad Alduraibi** ([@fduraibi](https://github.com/fduraibi)), with thanks to him for the original idea and code. It has been rewritten and extended here since.
+
 ### License
 
 GPL-3.0. Copyright © 2026 Fahad ALGhathbar (فهد الغثبر) · [@fahad4x4](https://github.com/fahad4x4)
@@ -204,6 +208,10 @@ python3 -m unittest discover -s tests -v
 ```
 
 58 اختبارًا، يشغّلها CI على Python 3.10 و3.12 و3.13 و3.14.
+
+### شكر وتقدير
+
+النسخة الأولى من هذا السكربت (2019) كتبها **المهندس فهد الدريبي** ([@fduraibi](https://github.com/fduraibi))، وله الشكر على الفكرة والكود الأصلي. وقد أُعيدت كتابته وتطويره هنا منذ ذلك الحين.
 
 ### الرخصة
 

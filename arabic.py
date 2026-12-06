@@ -14,7 +14,8 @@ Every real run appends what it did to a journal inside the folder, which is what
 --undo reads to put the names back. --list, --dry-run and --history never touch
 a file.
 
-Author: Fahad ALGhathbar (فهد الغثبر) — MIT Licence
+Based on the original arabic.py by Fahad Alduraibi (@fduraibi), 2019.
+Rewritten and extended by Fahad ALGhathbar (فهد الغثبر) — GPL-3.0.
 Repository: https://github.com/fahad4x4/arabic-to-English-letters
 """
 
@@ -30,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-__version__ = "1.1.0"
+__version__ = "1.1.1"
 
 # Files handled in this version. Anything else is listed and left alone.
 TARGET_EXT = ".mp3"
